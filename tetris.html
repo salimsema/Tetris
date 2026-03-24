@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Character encoding for proper text display -->
+    <meta charset="UTF-8">
+    <!-- Ensures proper scaling on mobile devices -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tetris</title>
+    <style>
+        /* Reset default browser styles for consistency across browsers */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* Main body styling - centered layout with dark blue background */
+        body {
+            background: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Arial', sans-serif;
+            color: #eee;
+        }
+
+        /* Main game container - horizontal flex layout with side panel */
+        .game-container {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        /* Side panel containing score, level, lines, and next piece preview */
+        .side-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            width: 120px;
+        }
+
+        /* Generic styling for panel boxes in the side panel */
+        .panel-box {
+            background: #16213e;
+            border: 2px solid #0f3460;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        /* Panel box headings (Score, Level, Lines, Next) */
+        .panel-box h3 {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        /* Panel box value text (the actual numbers) */
+        .panel-box .value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #e94560;
+        }
+
+        /* Next piece preview canvas - centered within its box */
+        #nextCanvas {
+            display: block;
+            margin: 0 auto;
+        }
+
+        /* Main game canvas styling */
+        canvas {
+            border: 3px solid #0f3460;
+            border-radius: 4px;
+        }
+
+        /* Controls display box - shows keyboard controls */
+        .controls {
+            font-size: 11px;
+            color: #888;
+            line-height: 1.6;
+        }
+
+        /* Keyboard key styling within controls display */
+        .controls kbd {
+            background: #0f3460;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+
+        /* Overlay covering the game - used for start/pause/game over screens */
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85); /* Semi-transparent dark overlay */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10; /* Above the game canvas */
+        }
+
+        /* Hides the overlay when game is in progress */
+        #overlay.hidden {
+            display: none;
+        }
+
+        /* Large heading text within the overlay (TETRIS, GAME OVER, PAUSED) */
+        #overlay h1 {
+            font-size: 48px;
+            color: #e94560;
+            margin-bottom: 20px;
+        }
+
+        /* General paragraph text within the overlay */
+        #overlay p {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        /* Smaller hint text below main overlay messages */
+        #overlay .start-hint {
+            color: #888;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        /* Links within the overlay (Back to Menu) */
+        #overlay a {
+            color: #888;
+            text-decoration: none;
+        }
+
+        /* Hover state for overlay links - highlights with accent color */
+        #overlay a:hover {
+            color: #e94560;
+        }
+
+        /* Exit button - fixed position in top-left corner */
+        #exitBtn {
+            position: fixed;
+            top: 15px;
+            left: 15px;
+            width: 40px;
+            height: 40px;
+            background: #16213e;
+            border: 2px solid #0f3460;
+            border-radius: 8px;
+            color: #888;
+            font-size: 20px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            z-index: 5; /* Above game but below overlay */
+        }
+
+        /* Exit button hover state - highlights with accent color */
+        #exitBtn:hover {
+            color: #e94560;
+            border-color: #e94560;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <!-- Exit button - always visible to return to menu -->
+    <button id="exitBtn" title="Exit to Menu">&#x2190;</button>
+
+    <!-- Main game layout containing canvas and side panel -->
+    <div class="game-container">
+        <!-- Main game canvas - where tetris blocks are rendered -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Side panel with game info -->
+        <div class="side-panel">
+            <!-- Current score display -->
+            <div class="panel-box">
+                <h3>Score</h3>
+                <div class="value" id="score">0</div>
+            </div>
+
+            <!-- Current level display -->
+            <div class="panel-box">
+                <h3>Level</h3>
+                <div class="value" id="level">1</div>
+            </div>
+
+            <!-- Lines cleared display -->
+            <div class="panel-box">
+                <h3>Lines</h3>
+                <div class="value" id="lines">0</div>
+            </div>
+
+            <!-- Next piece preview canvas -->
+            <div class="panel-box">
+                <h3>Next</h3>
+                <canvas id="nextCanvas" width="80" height="80"></canvas>
+            </div>
+
+            <!-- Keyboard controls reference -->
+            <div class="panel-box controls">
+                <kbd>←</kbd><kbd>→</kbd> Move<br>
+                <kbd>↑</kbd> Rotate<br>
+                <kbd>↓</kbd> Soft Drop<br>
+                <kbd>Space</kbd> Hard Drop<br>
+                <kbd>P</kbd> Pause
+            </div>
+        </div>
+
+        <!-- Overlay for start screen, pause screen, and game over screen -->
+        <div id="overlay">
+            <h1>TETRIS</h1>
+            <p>Press SPACE to Start</p>
+            <p class="start-hint">P to Pause during game</p>
+        </div>
+    </div>
+
+    <script>
+        // ============================================
+        // CONSTANTS AND CONFIGURATION
+        // ============================================
+
+        // Number of columns in the game board (width)
+        const COLS = 10;
+
+        // Number of rows in the game board (height)
+        const ROWS = 20;
+
+        // Size of each block in pixels
+        const BLOCK_SIZE = 30;
+
+        // Color palette for each tetromino type
+        const COLORS = {
+            I: '#00f0f0', // Cyan I-piece
+            O: '#f0f000', // Yellow O-piece
+            T: '#a000f0', // Purple T-piece
+            S: '#00f000', // Green S-piece
+            Z: '#f00000', // Red Z-piece
+            J: '#0000f0', // Blue J-piece
+            L: '#f0a000'  // Orange L-piece
+        };
+
+        // ============================================
+        // TETROMINO SHAPE DEFINITIONS
+        // ============================================
+        // Each shape has 4 rotations, each rotation contains block coordinates
+        // Coordinates are relative to the piece's origin point (0,0)
+        const SHAPES = {
+            // I-piece: 4 blocks in a line (cyan)
+            I: [
+                [[0,1],[1,1],[2,1],[3,1]],     // Horizontal (rotation 0)
+                [[2,0],[2,1],[2,2],[2,3]],     // Vertical (rotation 1)
+                [[0,2],[1,2],[2,2],[3,2]],     // Horizontal (rotation 2)
+                [[1,0],[1,1],[1,2],[1,3]]      // Vertical (rotation 3)
+            ],
+            // O-piece: 2x2 square (yellow) - same for all rotations
+            O: [
+                [[1,0],[2,0],[1,1],[2,1]],
+                [[1,0],[2,0],[1,1],[2,1]],
+                [[1,0],[2,0],[1,1],[2,1]],
+                [[1,0],[2,0],[1,1],[2,1]]
+            ],
+            // T-piece: T-shaped (purple)
+            T: [
+                [[1,0],[0,1],[1,1],[2,1]],     // T pointing up
+                [[1,0],[1,1],[2,1],[1,2]],     // T pointing right
+                [[0,1],[1,1],[2,1],[1,2]],     // T pointing down
+                [[1,0],[0,1],[1,1],[1,2]]      // T pointing left
+            ],
+            // S-piece: S-shaped (green)
+            S: [
+                [[1,0],[2,0],[0,1],[1,1]],
+                [[1,0],[1,1],[2,1],[2,2]],
+                [[1,1],[2,1],[0,2],[1,2]],
+                [[0,0],[0,1],[1,1],[1,2]]
+            ],
+            // Z-piece: Z-shaped (red)
+            Z: [
+                [[0,0],[1,0],[1,1],[2,1]],
+                [[2,0],[1,1],[2,1],[1,2]],
+                [[0,1],[1,1],[1,2],[2,2]],
+                [[1,0],[0,1],[1,1],[0,2]]
+            ],
+            // J-piece: J-shaped (blue)
+            J: [
+                [[0,0],[0,1],[1,1],[2,1]],
+                [[1,0],[2,0],[1,1],[1,2]],
+                [[0,1],[1,1],[2,1],[2,2]],
+                [[1,0],[1,1],[0,2],[1,2]]
+            ],
+            // L-piece: L-shaped (orange)
+            L: [
+                [[2,0],[0,1],[1,1],[2,1]],
+                [[1,0],[1,1],[1,2],[2,2]],
+                [[0,1],[1,1],[2,1],[0,2]],
+                [[0,0],[1,0],[1,1],[1,2]]
+            ]
+        };
+
+        // ============================================
+        // WALL KICK DATA
+        // ============================================
+        // Wall kick offsets for rotation with collision detection
+        // Used when a piece can't rotate in place and needs to shift
+        const WALL_KICKS = {
+            // Standard wall kicks for I, J, L, S, T, Z pieces
+            normal: [
+                [[0,0], [-1,0], [-1,-1], [0,2], [-1,2]],  // 0->1
+                [[0,0], [1,0], [1,1], [0,-2], [1,-2]],    // 1->2
+                [[0,0], [1,0], [1,-1], [0,2], [1,2]],     // 2->3
+                [[0,0], [-1,0], [-1,1], [0,-2], [-1,-2]]  // 3->0
+            ],
+            // Special wall kicks for I-piece due to its length
+            I: [
+                [[0,0], [-2,0], [1,0], [-2,1], [1,-2]],
+                [[0,0], [-1,0], [2,0], [-1,-2], [2,1]],
+                [[0,0], [2,0], [-1,0], [2,-1], [-1,2]],
+                [[0,0], [1,0], [-2,0], [1,2], [-2,-1]]
+            ]
+        };
+
+        // ============================================
+        // CANVAS SETUP
+        // ============================================
+
+        // Get references to the main game canvas and its 2D rendering context
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Get reference to the next piece preview canvas
+        const nextCanvas = document.getElementById('nextCanvas');
+        const nextCtx = nextCanvas.getContext('2d');
+
+        // Set canvas dimensions based on board size and block size
+        canvas.width = COLS * BLOCK_SIZE;   // 10 * 30 = 300px wide
+        canvas.height = ROWS * BLOCK_SIZE;   // 20 * 30 = 600px tall
+
+        // ============================================
+        // GAME STATE VARIABLES
+        // ============================================
+
+        // 2D array representing the game board (0 = empty, piece type letter = filled)
+        let board = [];
+
+        // Currently active falling piece
+        let currentPiece = null;
+
+        // Next piece to appear after current one
+        let nextPiece = null;
+
+        // Bag of upcoming pieces (7-bag randomizer)
+        let bag = [];
+
+        // Player's current score
+        let score = 0;
+
+        // Current game level (increases every 10 lines)
+        let level = 1;
+
+        // Total lines cleared
+        let lines = 0;
+
+        // Game state: 'start', 'playing', 'paused', or 'gameover'
+        let gameState = 'start';
+
+        // Timestamp of the last piece drop (for drop timing)
+        let lastDrop = 0;
+
+        // Milliseconds between automatic drops (decreases with level)
+        let dropInterval = 800;
+
+        // Animation frame ID (used to cancel the game loop)
+        let animationId = null;
+
+        // ============================================
+        // BOARD FUNCTIONS
+        // ============================================
+
+        /**
+         * Creates an empty game board filled with zeros
+         * Called at game start to reset the board state
+         */
+        function createBoard() {
+            board = [];
+            for (let r = 0; r < ROWS; r++) {
+                board.push(new Array(COLS).fill(0));
+            }
+        }
+
+        // ============================================
+        // 7-BAG RANDOMIZER
+        // ============================================
+
+        /**
+         * Fisher-Yates shuffle algorithm
+         * Randomly shuffles the order of elements in an array
+         * @param {Array} arr - Array to shuffle
+         * @returns {Array} - The shuffled array
+         */
+        function shuffleArray(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        /**
+         * Refills the piece bag with all 7 tetromino types
+         * The 7-bag system ensures fair piece distribution
+         */
+        function refillBag() {
+            bag = shuffleArray(['I', 'O', 'T', 'S', 'Z', 'J', 'L']);
+        }
+
+        /**
+         * Gets the next piece type from the bag
+         * Refills the bag automatically when empty
+         * @returns {string} - Piece type (I, O, T, S, Z, J, or L)
+         */
+        function getNextPieceType() {
+            if (bag.length === 0) refillBag();
+            return bag.pop();
+        }
+
+        // ============================================
+        // PIECE MANAGEMENT
+        // ============================================
+
+        /**
+         * Creates a new piece object of the specified type
+         * @param {string} type - Piece type (I, O, T, S, Z, J, or L)
+         * @returns {Object} - New piece object with position and blocks
+         */
+        function createPiece(type) {
+            const rotations = SHAPES[type];
+            return {
+                type: type,
+                rotation: 0,                         // Start at rotation 0
+                x: Math.floor(COLS / 2) - 2,         // Center horizontally
+                y: 0,                                 // Start at top
+                blocks: rotations[0]                  // Get rotation 0 blocks
+            };
+        }
+
+        /**
+         * Rotates the current piece clockwise (dir=1) or counter-clockwise (dir=-1)
+         * Implements wall kick system for SRS (Super Rotation System)
+         * @param {number} dir - Rotation direction (1 = clockwise, -1 = CCW)
+         */
+        function rotatePiece(dir) {
+            // Can't rotate if no piece or if piece is O (square has no rotation)
+            if (!currentPiece || currentPiece.type === 'O') return;
+            
+            // Calculate the new rotation index (wrapping around 0-3)
+            const oldRotation = currentPiece.rotation;
+            const newRotation = (oldRotation + dir + 4) % 4;
+            const newBlocks = SHAPES[currentPiece.type][newRotation];
+            
+            // Select appropriate wall kick data (I-piece has special kicks)
+            const kicks = currentPiece.type === 'I' ? WALL_KICKS.I : WALL_KICKS.normal;
+            const kickIndex = dir === 1 ? oldRotation : newRotation;
+            
+            // Try each wall kick offset to find a valid position
+            for (const [dx, dy] of kicks[kickIndex]) {
+                const testX = currentPiece.x + (dir === 1 ? dx : -dx);
+                const testY = currentPiece.y + (dir === 1 ? -dy : dy);
+                
+                // If no collision, apply the rotation and kick
+                if (!checkCollision(testX, testY, newBlocks)) {
+                    currentPiece.x = testX;
+                    currentPiece.y = testY;
+                    currentPiece.rotation = newRotation;
+                    currentPiece.blocks = newBlocks;
+                    return;
+                }
+            }
+            // Rotation failed - piece stays in original position
+        }
+
+        // ============================================
+        // COLLISION DETECTION
+        // ============================================
+
+        /**
+         * Checks if a piece would collide at the given position
+         * @param {number} x - X position to check
+         * @param {number} y - Y position to check
+         * @param {Array} blocks - Array of block coordinates to check
+         * @returns {boolean} - True if collision detected
+         */
+        function checkCollision(x, y, blocks) {
+            for (const [bx, by] of blocks) {
+                const newX = x + bx;
+                const newY = y + by;
+                // Check boundaries
+                if (newX < 0 || newX >= COLS || newY >= ROWS) return true;
+                // Check board cells (y >= 0 to allow pieces above visible area)
+                if (newY >= 0 && board[newY][newX]) return true;
+            }
+            return false;
+        }
+
+        // ============================================
+        // PIECE LOCKING AND LINE CLEARING
+        // ============================================
+
+        /**
+         * Locks the current piece into the board
+         * Called when a piece can no longer move down
+         */
+        function lockPiece() {
+            // Copy each block of the piece to the board
+            for (const [bx, by] of currentPiece.blocks) {
+                const x = currentPiece.x + bx;
+                const y = currentPiece.y + by;
+                if (y >= 0) { // Only lock blocks that are on the visible board
+                    board[y][x] = currentPiece.type;
+                }
+            }
+            // Check for completed lines and spawn next piece
+            clearLines();
+            spawnPiece();
+        }
+
+        /**
+         * Clears any completed lines from the board
+         * Updates score, level, and lines based on how many were cleared
+         */
+        function clearLines() {
+            let linesCleared = 0;
+            // Scan from bottom to top
+            for (let r = ROWS - 1; r >= 0; r--) {
+                // Check if row is completely filled
+                if (board[r].every(cell => cell !== 0)) {
+                    // Remove the completed row
+                    board.splice(r, 1);
+                    // Add empty row at top
+                    board.unshift(new Array(COLS).fill(0));
+                    linesCleared++;
+                    r++; // Re-check this position since rows shifted down
+                }
+            }
+            // Award points and update stats if lines were cleared
+            if (linesCleared > 0) {
+                // Point values: 0, 100, 300, 500, 800 for 0-4 lines
+                const points = [0, 100, 300, 500, 800];
+                score += points[linesCleared] * level;
+                lines += linesCleared;
+                // Level up every 10 lines
+                level = Math.floor(lines / 10) + 1;
+                // Speed up drop rate as level increases (minimum 100ms)
+                dropInterval = Math.max(100, 800 - (level - 1) * 80);
+                updateUI();
+            }
+        }
+
+        /**
+         * Spawns a new piece at the top of the board
+         * Uses the next piece and generates a new next piece
+         * Triggers game over if the spawn position is blocked
+         */
+        function spawnPiece() {
+            // If no next piece exists, create one
+            if (nextPiece === null) {
+                nextPiece = createPiece(getNextPieceType());
+            }
+            // Set current piece to next piece
+            currentPiece = nextPiece;
+            currentPiece.x = Math.floor(COLS / 2) - 2; // Center horizontally
+            currentPiece.y = 0; // Start at top
+            // Generate a new next piece
+            nextPiece = createPiece(getNextPieceType());
+            
+            // Check for game over (spawn position blocked)
+            if (checkCollision(currentPiece.x, currentPiece.y, currentPiece.blocks)) {
+                gameOver();
+            }
+        }
+
+        // ============================================
+        // PIECE MOVEMENT
+        // ============================================
+
+        /**
+         * Attempts to move the current piece by (dx, dy)
+         * @param {number} dx - Horizontal movement (-1 = left, 1 = right)
+         * @param {number} dy - Vertical movement (1 = down)
+         * @returns {boolean} - True if move was successful
+         */
+        function movePiece(dx, dy) {
+            if (!currentPiece) return false;
+            if (!checkCollision(currentPiece.x + dx, currentPiece.y + dy, currentPiece.blocks)) {
+                currentPiece.x += dx;
+                currentPiece.y += dy;
+                return true;
+            }
+            return false;
+        }
+
+        /**
+         * Performs a hard drop - instantly drops piece to lowest position
+         * Awards 2 bonus points per row dropped
+         */
+        function hardDrop() {
+            if (!currentPiece) return;
+            // Move down until collision
+            while (movePiece(0, 1)) {
+                score += 2; // Bonus points for hard drop
+            }
+            // Lock immediately
+            lockPiece();
+        }
+
+        /**
+         * Calculates the ghost piece Y position
+         * The ghost shows where the piece would land
+         * @returns {number} - Y position where piece would land
+         */
+        function getGhostY() {
+            if (!currentPiece) return 0;
+            let ghostY = currentPiece.y;
+            // Move down until collision
+            while (!checkCollision(currentPiece.x, ghostY + 1, currentPiece.blocks)) {
+                ghostY++;
+            }
+            return ghostY;
+        }
+
+        // ============================================
+        // RENDERING FUNCTIONS
+        // ============================================
+
+        /**
+         * Draws a single block with 3D-ish beveled effect
+         * @param {CanvasRenderingContext2D} ctx - Canvas context to draw on
+         * @param {number} x - Grid X position
+         * @param {number} y - Grid Y position
+         * @param {string} color - Block color
+         * @param {number} size - Block size in pixels (default: BLOCK_SIZE)
+         * @param {number} alpha - Opacity (0-1, default: 1)
+         */
+        function drawBlock(ctx, x, y, color, size = BLOCK_SIZE, alpha = 1) {
+            ctx.fillStyle = color;
+            ctx.globalAlpha = alpha;
+            // Main block fill with small gap for grid effect
+            ctx.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+            
+            // Top-left highlight (lighter)
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+            ctx.fillRect(x * size + 1, y * size + 1, 4, size - 2);
+            
+            // Bottom-right shadow (darker)
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.fillRect(x * size + 1, y * size + size - 5, size - 2, 4);
+            ctx.fillRect(x * size + size - 5, y * size + 1, 4, size - 2);
+            
+            ctx.globalAlpha = 1;
+        }
+
+        /**
+         * Draws the entire game board including locked pieces
+         */
+        function drawBoard() {
+            // Clear canvas with board background color
+            ctx.fillStyle = '#0f0f23';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw each cell
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    // Draw locked pieces (non-zero values)
+                    if (board[r][c]) {
+                        drawBlock(ctx, c, r, COLORS[board[r][c]]);
+                    }
+                    // Draw grid lines
+                    ctx.strokeStyle = '#1a1a3a';
+                    ctx.strokeRect(c * BLOCK_SIZE, r * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                }
+            }
+        }
+
+        /**
+         * Draws the currently falling piece and its ghost
+         */
+        function drawCurrentPiece() {
+            if (!currentPiece) return;
+            
+            // Draw ghost piece (preview of where piece will land)
+            const ghostY = getGhostY();
+            if (ghostY !== currentPiece.y) {
+                for (const [bx, by] of currentPiece.blocks) {
+                    const x = currentPiece.x + bx;
+                    const y = ghostY + by;
+                    if (y >= 0) {
+                        drawBlock(ctx, x, y, COLORS[currentPiece.type], BLOCK_SIZE, 0.3);
+                    }
+                }
+            }
+            
+            // Draw actual piece
+            for (const [bx, by] of currentPiece.blocks) {
+                const x = currentPiece.x + bx;
+                const y = currentPiece.y + by;
+                if (y >= 0) {
+                    drawBlock(ctx, x, y, COLORS[currentPiece.type]);
+                }
+            }
+        }
+
+        /**
+         * Draws the next piece preview in the side panel
+         */
+        function drawNextPiece() {
+            // Clear the preview canvas
+            nextCtx.fillStyle = '#16213e';
+            nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+            
+            if (!nextPiece) return;
+            
+            // Get the piece's blocks
+            const blocks = SHAPES[nextPiece.type][0];
+            
+            // Calculate bounding box to center the piece
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const [bx, by] of blocks) {
+                minX = Math.min(minX, bx);
+                maxX = Math.max(maxX, bx);
+                minY = Math.min(minY, by);
+                maxY = Math.max(maxY, by);
+            }
+            
+            // Calculate piece dimensions and centering offset
+            const pieceWidth = maxX - minX + 1;
+            const pieceHeight = maxY - minY + 1;
+            const size = 18; // Smaller blocks for preview
+            const offsetX = (nextCanvas.width - pieceWidth * size) / 2 - minX * size;
+            const offsetY = (nextCanvas.height - pieceHeight * size) / 2 - minY * size;
+            
+            // Draw each block of the next piece
+            for (const [bx, by] of blocks) {
+                const x = offsetX / size + bx;
+                const y = offsetY / size + by;
+                nextCtx.fillStyle = COLORS[nextPiece.type];
+                nextCtx.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+            }
+        }
+
+        /**
+         * Updates the score, level, and lines display in the side panel
+         */
+        function updateUI() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('level').textContent = level;
+            document.getElementById('lines').textContent = lines;
+        }
+
+        /**
+         * Main draw function - renders the entire game state
+         */
+        function draw() {
+            drawBoard();
+            drawCurrentPiece();
+            drawNextPiece();
+        }
+
+        // ============================================
+        // GAME LOOP
+        // ============================================
+
+        /**
+         * Main game loop using requestAnimationFrame
+         * Handles automatic piece dropping based on level speed
+         * @param {number} timestamp - Current time from requestAnimationFrame
+         */
+        function gameLoop(timestamp) {
+            // Only run if game is actively playing
+            if (gameState !== 'playing') return;
+            
+            // Check if enough time has passed for the next drop
+            if (timestamp - lastDrop > dropInterval) {
+                // Try to move piece down
+                if (!movePiece(0, 1)) {
+                    // Can't move down - lock the piece
+                    lockPiece();
+                }
+                lastDrop = timestamp;
+            }
+            
+            // Render the current state
+            draw();
+            
+            // Schedule the next frame
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // ============================================
+        // GAME STATE MANAGEMENT
+        // ============================================
+
+        /**
+         * Initializes and starts a new game
+         * Resets all game state and begins the game loop
+         */
+        function startGame() {
+            // Reset the board
+            createBoard();
+            
+            // Reset the piece bag
+            bag = [];
+            refillBag();
+            
+            // Reset score and stats
+            score = 0;
+            level = 1;
+            lines = 0;
+            dropInterval = 800;
+            currentPiece = null;
+            nextPiece = null;
+            
+            // Update the UI
+            updateUI();
+            
+            // Spawn the first piece
+            spawnPiece();
+            
+            // Set game state to playing and hide overlay
+            gameState = 'playing';
+            document.getElementById('overlay').classList.add('hidden');
+            
+            // Start the game loop
+            lastDrop = performance.now();
+            if (animationId) cancelAnimationFrame(animationId);
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * Handles game over state
+         * Saves high score if beaten and displays game over screen
+         */
+        function gameOver() {
+            // Check and save high score to localStorage
+            const currentHigh = parseInt(localStorage.getItem('tetrisHighScore') || 0);
+            if (score > currentHigh) {
+                localStorage.setItem('tetrisHighScore', score);
+            }
+            const isNewHigh = score > currentHigh;
+            
+            // Set game state to game over
+            gameState = 'gameover';
+            
+            // Show game over overlay with score and options
+            document.getElementById('overlay').innerHTML = `
+                <h1>GAME OVER</h1>
+                <p>Score: ${score}</p>
+                ${isNewHigh ? '<p style="color:#f0f000;">New High Score!</p>' : ''}
+                <p class="start-hint">Press SPACE to Restart</p>
+                <p class="start-hint"><a href="index.html" style="color:#888;">Back to Menu</a></p>
+            `;
+            document.getElementById('overlay').classList.remove('hidden');
+        }
+
+        /**
+         * Toggles between playing and paused states
+         */
+        function togglePause() {
+            if (gameState === 'playing') {
+                // Pause the game
+                gameState = 'paused';
+                document.getElementById('overlay').innerHTML = `
+                    <h1>PAUSED</h1>
+                    <p class="start-hint">Press P to Resume</p>
+                    <p class="start-hint"><a href="index.html" style="color:#888;">Back to Menu</a></p>
+                `;
+                document.getElementById('overlay').classList.remove('hidden');
+            } else if (gameState === 'paused') {
+                // Resume the game
+                gameState = 'playing';
+                document.getElementById('overlay').classList.add('hidden');
+                lastDrop = performance.now();
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // ============================================
+        // INPUT HANDLING
+        // ============================================
+
+        // Keyboard event listener for all game controls
+        document.addEventListener('keydown', (e) => {
+            // Space bar handling - context dependent
+            if (e.code === 'Space') {
+                e.preventDefault(); // Prevent page scroll
+                if (gameState === 'start' || gameState === 'gameover') {
+                    startGame(); // Start new game
+                } else if (gameState === 'playing') {
+                    hardDrop(); // Hard drop during play
+                }
+            }
+            
+            // P key only works when not playing
+            if (gameState !== 'playing') {
+                if (e.code === 'KeyP') {
+                    togglePause();
+                }
+                return;
+            }
+            
+            // Arrow keys and other controls during gameplay
+            switch (e.code) {
+                case 'ArrowLeft':
+                    movePiece(-1, 0);
+                    break;
+                case 'ArrowRight':
+                    movePiece(1, 0);
+                    break;
+                case 'ArrowDown':
+                    // Soft drop - move down and award 1 point per row
+                    if (movePiece(0, 1)) score += 1;
+                    break;
+                case 'ArrowUp':
+                    rotatePiece(1); // Clockwise rotation
+                    break;
+                case 'KeyZ':
+                    rotatePiece(-1); // Counter-clockwise rotation
+                    break;
+                case 'KeyP':
+                    togglePause();
+                    break;
+            }
+        });
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+
+        // Create empty board and draw initial state on page load
+        createBoard();
+        draw();
+
+        // Exit button click handler - confirms before leaving
+        document.getElementById('exitBtn').addEventListener('click', () => {
+            if (confirm('Exit to menu? Your progress will be lost.')) {
+                // Clean up game loop
+                if (animationId) cancelAnimationFrame(animationId);
+                gameState = 'start';
+                // Redirect to main menu
+                window.location.href = 'index.html';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Character encoding for proper text display -->
+    <meta charset="UTF-8">
+    <!-- Ensures proper scaling on mobile devices -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tetris</title>
+    <style>
+        /* Import the Orbitron font from Google Fonts for a futuristic look */
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+        /* Reset default browser styles for consistency across browsers */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* Main body styling - centered layout with gradient background */
+        body {
+            min-height: 100vh;
+            /* Three-color gradient background for visual depth */
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Orbitron', sans-serif;
+            color: #eee;
+            overflow: hidden;
+        }
+
+        /* Background animation container - fixed to viewport */
+        .bg-blocks {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Allows clicks to pass through */
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        /* Individual falling block in the background animation */
+        .bg-block {
+            position: absolute;
+            opacity: 0.08; /* Subtle visibility */
+            animation: fall linear infinite;
+        }
+
+        /* Keyframe animation for falling blocks - moves from top to bottom while rotating */
+        @keyframes fall {
+            0% {
+                transform: translateY(-100px) rotate(0deg);
+            }
+            100% {
+                transform: translateY(100vh) rotate(360deg);
+            }
+        }
+
+        /* Main content container - centered flex column */
+        .container {
+            position: relative;
+            z-index: 1; /* Above background blocks */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 30px;
+            padding: 40px 30px;
+            max-width: 450px;
+            width: 90%;
+        }
+
+        /* Header section with centered text */
+        header {
+            text-align: center;
+        }
+
+        /* Main title "TETRIS" with gradient text effect */
+        .title {
+            font-size: clamp(48px, 12vw, 72px); /* Responsive font size */
+            font-weight: 900;
+            /* Gradient text using background-clip (requires webkit prefix for Safari) */
+            background: linear-gradient(135deg, #e94560 0%, #ff6b6b 50%, #e94560 100%);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: shimmer 3s ease-in-out infinite; /* Shimmer animation */
+            text-shadow: 0 0 40px rgba(233, 69, 96, 0.5); /* Glow effect */
+            letter-spacing: 8px;
+        }
+
+        /* Shimmer animation for title - moves gradient position */
+        @keyframes shimmer {
+            0%, 100% { background-position: 0% center; }
+            50% { background-position: 200% center; }
+        }
+
+        /* Subtitle text below the title */
+        .subtitle {
+            font-size: 14px;
+            color: #888;
+            letter-spacing: 4px;
+            margin-top: 8px;
+            text-transform: uppercase;
+        }
+
+        /* Main "PLAY NOW" button styling */
+        .play-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px 60px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 20px;
+            font-weight: 700;
+            color: #fff;
+            background: linear-gradient(135deg, #e94560 0%, #c73e54 100%);
+            border: none;
+            border-radius: 50px; /* Pill-shaped button */
+            text-decoration: none; /* Removes underline from anchor */
+            letter-spacing: 3px;
+            cursor: pointer;
+            transition: all 0.3s ease; /* Smooth hover effects */
+            box-shadow: 0 8px 30px rgba(233, 69, 96, 0.4); /* Drop shadow */
+            position: relative;
+            overflow: hidden; /* Contains the shine effect */
+        }
+
+        /* Shine effect pseudo-element - slides across on hover */
+        .play-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%; /* Starts off-screen to the left */
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.5s ease;
+        }
+
+        /* Button hover state - lifts up and increases shadow */
+        .play-btn:hover {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 12px 40px rgba(233, 69, 96, 0.6);
+        }
+
+        /* Activates shine animation on hover */
+        .play-btn:hover::before {
+            left: 100%; /* Slides across to the right */
+        }
+
+        /* Button active/pressed state - returns to normal position */
+        .play-btn:active {
+            transform: translateY(0) scale(0.98);
+        }
+
+        /* High score display box with glass-morphism effect */
+        .high-score-box {
+            background: rgba(22, 33, 62, 0.8);
+            border: 2px solid #0f3460;
+            border-radius: 16px;
+            padding: 20px 40px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            backdrop-filter: blur(10px); /* Blur effect behind the box */
+            min-width: 200px;
+        }
+
+        /* High score label text */
+        .high-score-box .label {
+            font-size: 12px;
+            color: #888;
+            letter-spacing: 3px;
+        }
+
+        /* High score numeric value - golden yellow */
+        .high-score-box .value {
+            font-size: 36px;
+            font-weight: 900;
+            color: #f0f000;
+            text-shadow: 0 0 20px rgba(240, 240, 0, 0.5);
+        }
+
+        /* Instructions section with controls guide */
+        .instructions {
+            background: rgba(22, 33, 62, 0.6);
+            border: 2px solid #0f3460;
+            border-radius: 16px;
+            padding: 24px;
+            width: 100%;
+            backdrop-filter: blur(10px);
+        }
+
+        /* "HOW TO PLAY" section heading */
+        .instructions h2 {
+            font-size: 14px;
+            color: #e94560;
+            letter-spacing: 3px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        /* Grid layout for control items - 2 columns */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        /* Individual control item row */
+        .control-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            background: rgba(15, 52, 96, 0.5);
+            border-radius: 8px;
+        }
+
+        /* Keyboard key styling within control items */
+        .control-item kbd {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 28px;
+            height: 28px;
+            padding: 0 8px;
+            background: #0f3460;
+            border: 1px solid #1a4a80;
+            border-radius: 6px;
+            font-family: 'Orbitron', monospace;
+            font-size: 11px;
+            color: #fff;
+        }
+
+        /* Control description text */
+        .control-item span {
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        /* Footer text at the bottom */
+        .footer {
+            font-size: 11px;
+            color: #555;
+            letter-spacing: 1px;
+        }
+
+        /* Responsive styles for mobile devices */
+        @media (max-width: 480px) {
+            .container {
+                padding: 30px 20px;
+                gap: 24px;
+            }
+
+            .title {
+                letter-spacing: 4px; /* Reduced spacing on mobile */
+            }
+
+            .play-btn {
+                padding: 16px 50px;
+                font-size: 18px;
+            }
+
+            /* Single column layout for controls on mobile */
+            .controls-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .control-item {
+                justify-content: space-between;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Background animation container - filled with falling blocks by JavaScript -->
+    <div class="bg-blocks" id="bgBlocks"></div>
+
+    <!-- Main content wrapper -->
+    <div class="container">
+        <header>
+            <!-- Main game title -->
+            <h1 class="title">TETRIS</h1>
+            <!-- Subtitle description -->
+            <div class="subtitle">Classic Block Puzzle</div>
+        </header>
+
+        <!-- Play button - links to the actual game -->
+        <a href="tetris.html" class="play-btn">PLAY NOW</a>
+
+        <!-- High score display box - loads from localStorage -->
+        <div class="high-score-box">
+            <span class="label">HIGH SCORE</span>
+            <span class="value" id="highScore">0</span>
+        </div>
+
+        <!-- Game controls/instructions section -->
+        <section class="instructions">
+            <h2>HOW TO PLAY</h2>
+            <div class="controls-grid">
+                <div class="control-item">
+                    <kbd>←</kbd><kbd>→</kbd>
+                    <span>Move</span>
+                </div>
+                <div class="control-item">
+                    <kbd>↑</kbd>
+                    <span>Rotate</span>
+                </div>
+                <div class="control-item">
+                    <kbd>↓</kbd>
+                    <span>Soft Drop</span>
+                </div>
+                <div class="control-item">
+                    <kbd>SPACE</kbd>
+                    <span>Hard Drop</span>
+                </div>
+                <div class="control-item">
+                    <kbd>P</kbd>
+                    <span>Pause</span>
+                </div>
+                <div class="control-item">
+                    <kbd>Z</kbd>
+                    <span>Rotate CCW</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer hint text -->
+        <div class="footer">Press PLAY to start</div>
+    </div>
+
+    <script>
+        // Load and display the high score from localStorage (persisted between sessions)
+        // Default to 0 if no high score exists yet
+        const highScore = localStorage.getItem('tetrisHighScore') || 0;
+        document.getElementById('highScore').textContent = highScore;
+
+        // Tetris piece colors - one for each of the 7 standard tetromino types
+        const colors = ['#00f0f0', '#f0f000', '#a000f0', '#00f000', '#f00000', '#0000f0', '#f0a000'];
+        
+        // Reference to the background blocks container
+        const bgBlocks = document.getElementById('bgBlocks');
+
+        // Creates a single animated background block with random properties
+        function createBgBlock() {
+            // Create a new div element for the block
+            const block = document.createElement('div');
+            block.className = 'bg-block';
+            
+            // Random size between 15 and 35 pixels
+            const size = Math.random() * 20 + 15;
+            block.style.width = size + 'px';
+            block.style.height = size + 'px';
+            
+            // Assign a random Tetris piece color
+            block.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+            
+            // Random horizontal position (0-100% of viewport width)
+            block.style.left = Math.random() * 100 + '%';
+            
+            // Random animation duration (10-20 seconds) for variety
+            block.style.animationDuration = (Math.random() * 10 + 10) + 's';
+            
+            // Random initial delay so blocks don't all start together
+            block.style.animationDelay = Math.random() * 5 + 's';
+            
+            // Add the block to the background container
+            bgBlocks.appendChild(block);
+
+            // Remove the block after 20 seconds to prevent memory buildup
+            // The animation loops infinitely, but we clean up DOM elements
+            setTimeout(() => block.remove(), 20000);
+        }
+
+        // Start creating background blocks - one every 800ms
+        setInterval(createBgBlock, 800);
+        
+        // Create an initial batch of 10 blocks immediately on page load
+        // This prevents empty background on first view
+        for (let i = 0; i < 10; i++) createBgBlock();
+    </script>
+</body>
+</html>
